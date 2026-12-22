@@ -2,6 +2,8 @@
 
 # Autocomplete Tasks — RayLink Co-op Edition
 
+[![Последний релиз](https://img.shields.io/github/v/release/maut-dev/RayLink-Autocomplete-Tasks?label=Release&color=c8862a)](https://github.com/maut-dev/RayLink-Autocomplete-Tasks/releases/latest)
+
 Форк **[Tosox/Autocomplete-Tasks](https://github.com/Tosox/Autocomplete-Tasks)** (`v2.1.5`) с полноценной поддержкой **[RayLink Co-op](https://github.com/stormie-labs/RayLink-Coop)** для S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A. — работает в обычном **коопе (Hostplay)**, на **выделенном сервере / раздельных локациях (Split-Levels)** и в **одиночной игре**.
 
 > Оригинальный мод от [Tosox](https://github.com/Tosox/Autocomplete-Tasks), основанный на [Autocomplete Unofficial от AeneasH](https://www.moddb.com/mods/stalker-anomaly/addons/autocomplete-unofficial-1-5-1).
@@ -24,9 +26,10 @@
 
 > **Важно:** RayLink сверяет файлы `gamedata/` при подключении, поэтому мод должен быть установлен **одинаково у хоста и у всех клиентов**.
 
-1. Отключите или удалите оригинальный одиночный мод `Autocomplete Tasks` (если был установлен).
-2. Установите архив релиза через [Mod Organizer 2](https://github.com/ModOrganizer2/modorganizer/releases/) (либо скопируйте папку `gamedata/` в корень игры).
-3. Настройте категории заданий в **MCM → Autocomplete Tasks** (в коопе действуют настройки хоста).
+1. Скачайте последний архив мода со страницы **[Releases](https://github.com/maut-dev/RayLink-Autocomplete-Tasks/releases/latest)**.
+2. Отключите или удалите оригинальный одиночный мод `Autocomplete Tasks` (если был установлен).
+3. Установите скачанный `.zip` через [Mod Organizer 2](https://github.com/ModOrganizer2/modorganizer/releases/) (либо скопируйте папку `gamedata/` в корень игры).
+4. Настройте категории заданий в **MCM → Autocomplete Tasks** (в коопе действуют настройки хоста).
 
 ## Как добавить задание в белый / чёрный список
 

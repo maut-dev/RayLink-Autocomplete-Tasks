@@ -2,6 +2,8 @@
 
 # Autocomplete Tasks — RayLink Co-op Edition
 
+[![Latest Release](https://img.shields.io/github/v/release/maut-dev/RayLink-Autocomplete-Tasks?label=Release&color=c8862a)](https://github.com/maut-dev/RayLink-Autocomplete-Tasks/releases/latest)
+
 Fork of **[Tosox/Autocomplete-Tasks](https://github.com/Tosox/Autocomplete-Tasks)** (`v2.1.5`) adapted for **[RayLink Co-op](https://github.com/stormie-labs/RayLink-Coop)** (S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.) — works seamlessly in **Hostplay Co-op**, **Dedicated / Split-Levels Server**, and **Single Player**.
 
 > Original addon by [Tosox](https://github.com/Tosox/Autocomplete-Tasks), based on [AeneasH's Autocomplete Unofficial](https://www.moddb.com/mods/stalker-anomaly/addons/autocomplete-unofficial-1-5-1).
@@ -24,9 +26,10 @@ This addon automatically completes tasks as soon as their objectives are met wit
 
 > **Important:** RayLink compares `gamedata/` files on join, so both the **host** and all **clients** must have the same mod files installed.
 
-1. Disable or remove the original single-player `Autocomplete Tasks` mod if installed.
-2. Install the release `.zip` via [Mod Organizer 2](https://github.com/ModOrganizer2/modorganizer/releases/) (or copy `gamedata/` into your game directory).
-3. Configure task categories in **MCM → Autocomplete Tasks** (host settings govern the co-op session).
+1. Download the latest MO2 archive from **[Releases](https://github.com/maut-dev/RayLink-Autocomplete-Tasks/releases/latest)**.
+2. Disable or remove the original single-player `Autocomplete Tasks` mod if installed.
+3. Install the downloaded `.zip` via [Mod Organizer 2](https://github.com/ModOrganizer2/modorganizer/releases/) (or copy `gamedata/` into your game directory).
+4. Configure task categories in **MCM → Autocomplete Tasks** (host settings govern the co-op session).
 
 ## How to Whitelist / Blacklist a Task
 
