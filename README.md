@@ -1,4 +1,4 @@
-<p align="right"><strong>English</strong> &nbsp;/&nbsp; <a href="README.md.ru">Русский</a></p>
+<p align="right"><strong>English</strong> &nbsp;/&nbsp; <a href="README.ru.md">Русский</a></p>
 
 # Autocomplete Tasks — RayLink Co-op Edition
 
