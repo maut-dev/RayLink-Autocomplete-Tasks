@@ -18,7 +18,13 @@
 		<text>Enable PDA check</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_pda_check_desc">
-		<text>Only autocomplete tasks if the player has a PDA</text>
+		<text>Only autocomplete tasks if a PDA is present</text>
+	</string>
+	<string id="ui_mcm_autocomplete_tasks_at_general_pda_check_any_player">
+		<text>Co-op: Accept PDA from any player</text>
+	</string>
+	<string id="ui_mcm_autocomplete_tasks_at_general_pda_check_any_player_desc">
+		<text>In RayLink Co-op, autocomplete if any player in the group has a PDA. When disabled, only the player who took the task is checked.</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_compensate_item_rewards">
 		<text>Compensate item rewards</text>
@@ -32,7 +38,7 @@
 	<string id="ui_mcm_autocomplete_tasks_at_general_compensation_coefficient_desc">
 		<text>1.0 - The base cost of the item</text>
 	</string>
-	
+
 	<string id="ui_mcm_menu_at_general_tasks">
 		<text>General Tasks</text>
 	</string>
@@ -96,7 +102,7 @@
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_scanner_desc">
 		<text>Task "Scanning Field" and "Plant the Scanner Near the Symbiont Anomaly"</text>
 	</string>
-	
+
 	<string id="ui_mcm_menu_at_special_tasks">
 		<text>Special Tasks</text>
 	</string>
@@ -118,7 +124,7 @@
 	<string id="ui_mcm_autocomplete_tasks_at_special_tasks_recover_tracker">
 		<text>Task "Recover the Tracking Device"</text>
 	</string>
-	
+
 	<string id="ui_mcm_menu_at_other">
 		<text>Other Settings</text>
 	</string>

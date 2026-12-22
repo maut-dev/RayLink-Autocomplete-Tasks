@@ -1,0 +1,16 @@
+; RayLink Co-op callback routing for Autocomplete Tasks.
+; Read after coop_route.ltx and all coop_route_*.ltx (including coop_route_gamma.ltx).
+;
+; Autocompletion and task completion rewards belong exclusively to the world decider
+; (co-op host or dedicated world server). Clients and map servers never run the
+; autocompletion timer or mutate mirrored task stubs.
+;
+; autocomplete_tasks_utils is routed as view so its local confirmation news renderer
+; is not double-relayed by coop_core_world_news (confirmation messages are delivered
+; via coop.sync.broadcast with per-player localization and task-audience filtering).
+; Outside a co-op session (single player), every handler runs normally.
+
+[route_scripts]
+z_autocomplete_tasks_core = host
+autocomplete_tasks_mcm    = view
+autocomplete_tasks_utils  = view

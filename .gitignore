@@ -1,1 +1,12 @@
+# Build / release archives
+dist/
+*.zip
+*.7z
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
 .vscode/
+.idea/

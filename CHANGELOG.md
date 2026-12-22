@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.1.5-raylink.1 (RayLink Co-op Fork):
+* Added full **[RayLink Co-op](https://github.com/stormie-labs/RayLink-Coop)** & **RayLink Engine** support (Hostplay Co-op, Dedicated / Split-Levels Server, and Single Player)
+* Added `gamedata/configs/coop_compat_autocomplete_tasks.ltx` callback routing (`z_autocomplete_tasks_core = host`, `autocomplete_tasks_mcm = view`, `autocomplete_tasks_utils = view`)
+* Guarded autocompletion loop, `task_manager.task_callback`, and `sim_board:remove_squad` by world authority (`coop_mode.decides_world()`), preventing client/map-server execution and desyncs
+* Routed autocompletion through `coop_tasks.run_as(taker, ...)` so task rewards and credit stay with the player who took the task even if the host is currently talking to an NPC (fully compatible with `coop_share_rewards` and `rep_share`)
+* Added co-op aware PDA check (`at_general/pda_check_any_player` MCM option): check any party member's PDA (default) or strictly the task taker's PDA, including across split levels
+* Added client dialog protection (`coop.talk_holder` and `coop_mode.facts_of`) to defer hostage/spy autocompletion while any player is talking to the task squad
+* Updated spy extraction cleanup to call `axr_companions.dismiss_special_squad` (updating `coop_npc_companions`) and safely handle offline / split-level NPCs
+* Delivered task completion confirmation messages via `coop.sync.broadcast` with per-player localization, `pda_tips` sound, split-level task audience filtering, and no double-relay
+* Fixed item compensation applying to manually turned-in tasks, fixed compensation cache invalidation on `on_option_change` / `load_state`, and guarded against empty `reward_random_item` or invalid item sections
+* Cleaned up Russian MCM localization (`windows-1251`) and added Lua test suite (`tests/test_autocomplete_tasks_coop.lua`)
+
 ## v1.0.0:
 * Initial release
 

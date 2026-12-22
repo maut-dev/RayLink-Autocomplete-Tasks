@@ -1,66 +1,277 @@
+-- Autocomplete Tasks (RayLink Co-op Edition) - Shared utilities (routed: view)
+
 local get_mcm_config = autocomplete_tasks_mcm.get_config
 
-local ini_trade = ini_file([[items\trade\trade_generic.ltx]])
+local ini_trade = ini_file and ini_file([[items\trade\trade_generic.ltx]]) or nil
+
+local VALID_PDA_DEVICES = {
+	"device_pda_1",
+	"device_pda_2",
+	"device_pda_3",
+	"device_pda_milspec",
+}
+
+local VALID_PDA_SET = {}
+for _, sec in ipairs(VALID_PDA_DEVICES) do
+	VALID_PDA_SET[sec] = true
+end
 
 function dbg_printf(...)
 	if not get_mcm_config("at_other", "debug") then return end
-    printf(...)
+	printf(...)
+end
+
+local function coop_api()
+	return rawget(_G, "coop")
+end
+
+local function is_coop_active()
+	local api = coop_api()
+	if not (api and type(api.is_active) == "function") then return false end
+	local ok, active = pcall(api.is_active)
+	return ok and active == true
+end
+
+local function is_local_player()
+	if not is_coop_active() then return true end
+	local cm = rawget(_G, "coop_mode")
+	if type(cm) == "table" and type(cm.actor_is_player) == "function" then
+		local ok, is_player = pcall(cm.actor_is_player)
+		return ok and is_player == true
+	end
+	return true
 end
 
 function has_pda(who)
-    local valid_pda_devices = {
-        ["device_pda_1"] = true,
-        ["device_pda_2"] = true,
-        ["device_pda_3"] = true,
-        ["device_pda_milspec"] = true
-    }
+	who = who or (db and db.actor)
+	if not who then return false end
 
-    who = who or db.actor
+	-- Fast path: direct lookup by known PDA sections
+	if type(who.object) == "function" then
+		for i = 1, #VALID_PDA_DEVICES do
+			local ok, item = pcall(who.object, who, VALID_PDA_DEVICES[i])
+			if ok and item then
+				return true
+			end
+		end
+	end
 
-    for k, v in pairs(valid_pda_devices) do
-		if (who:object(k)) and (v) then
+	-- Fallback for custom PDA items or far_body proxies supporting iterate_inventory
+	if type(who.iterate_inventory) == "function" then
+		local found = false
+		local is_item_fn = rawget(_G, "IsItem")
+		pcall(function()
+			who:iterate_inventory(function(_, item)
+				if found or not item then return end
+				local ok_sec, sec = pcall(item.section, item)
+				if ok_sec and type(sec) == "string" then
+					if VALID_PDA_SET[sec] or (type(is_item_fn) == "function" and is_item_fn("pda", sec)) then
+						found = true
+					end
+				end
+			end, nil)
+		end)
+		if found then return true end
+	end
+
+	return false
+end
+
+-- Co-op aware PDA check for a specific task.
+-- In single player, checks db.actor.
+-- In co-op:
+--   allow_any_player = true  -> true if any connected group member has a PDA (party_has, works across split levels too).
+--   allow_any_player = false -> true only if the player who took this task has a PDA.
+function has_pda_for_task(task_id, allow_any_player)
+	if not is_coop_active() then
+		return has_pda(db and db.actor)
+	end
+
+	local cti = rawget(_G, "coop_tasks_items")
+	if allow_any_player then
+		if type(cti) == "table" and type(cti.party_has) == "function" then
+			for i = 1, #VALID_PDA_DEVICES do
+				local ok, has = pcall(cti.party_has, VALID_PDA_DEVICES[i], 1)
+				if ok and has then
+					return true
+				end
+			end
+		end
+
+		-- Fallback: check local actor (if playing) and online player avatars
+		if is_local_player() and has_pda(db and db.actor) then
 			return true
+		end
+		local api = coop_api()
+		local okp, list = pcall(function() return api and api.players and api.players() end)
+		if okp and type(list) == "table" then
+			local ct = rawget(_G, "coop_tasks")
+			for _, p in ipairs(list) do
+				local body = type(ct) == "table" and type(ct.recipient_body) == "function" and ct.recipient_body(p.id)
+					or (p.avatar_id and level and level.object_by_id and level.object_by_id(p.avatar_id))
+				if body and has_pda(body) then
+					return true
+				end
+			end
+		end
+		return false
+	end
+
+	-- Strict mode: check the player who took the task
+	local ct = rawget(_G, "coop_tasks")
+	if type(ct) == "table" and type(ct.taker) == "function" and type(ct.recipient_body) == "function" then
+		local ok_t, taker = pcall(ct.taker, task_id)
+		if ok_t and type(taker) == "number" then
+			local ok_b, body = pcall(ct.recipient_body, taker)
+			if ok_b and body then
+				return has_pda(body)
+			end
+			return false
+		end
+	end
+
+	return is_local_player() and has_pda(db and db.actor) or false
+end
+
+function get_generic_sell_discount()
+	if not ini_trade then
+		return 1
+	end
+	local ok, result = pcall(function()
+		local condlist = ini_trade:r_string_to_condlist("trader", "discounts")
+		local sec = condlist and xr_logic and xr_logic.pick_section_from_condlist(db.actor, nil, condlist)
+		if (not sec) or (sec == "") then
+			return 1
+		end
+		local factor = ini_trade:r_float_ex(sec, "sell") or 1
+		local eco_factor = game_difficulties and game_difficulties.get_eco_factor("sell") or 1
+		return factor * eco_factor
+	end)
+	if ok and type(result) == "number" and result == result and result > 0 then
+		return result
+	end
+	return 1
+end
+
+local function read_sys_float(sec, key, def)
+	if not ini_sys then return def end
+	if type(ini_sys.r_float_ex) == "function" then
+		local ok, val = pcall(ini_sys.r_float_ex, ini_sys, sec, key, def)
+		if ok and type(val) == "number" then return val end
+	end
+	local ok_ex, exists = pcall(ini_sys.section_exist, ini_sys, sec)
+	if ok_ex and exists then
+		local ok_val, val = pcall(ini_sys.r_float, ini_sys, sec, key)
+		if ok_val and type(val) == "number" then return val end
+	end
+	return def
+end
+
+function get_base_cost(itm)
+	if type(itm) ~= "string" or itm == "" then return 0 end
+
+	local sec, amount = string.match(itm, "(.*)__([1-9][0-9]*)")
+	if not sec then
+		return read_sys_float(itm, "cost", 0) or 0
+	end
+
+	-- itm is a multiuse item with a defined amount
+	amount = tonumber(amount) or 1
+	local max_uses = read_sys_float(sec, "max_uses", amount) or amount
+	if max_uses <= 0 then max_uses = amount end
+	local cost = read_sys_float(sec, "cost", 0) or 0
+	return cost * (amount / max_uses)
+end
+
+-- Returns true if any player (host or client, including split-levels) is currently talking to any member of `squad`.
+function is_squad_talking(squad)
+	if not squad or type(squad.squad_members) ~= "function" then
+		return false
+	end
+
+	local api = coop_api()
+	local coop_on = is_coop_active()
+	local talk_holder = coop_on and api and type(api.talk_holder) == "function" and api.talk_holder or nil
+
+	-- Collect split-level active talk partners once (if any)
+	local far_partners = nil
+	if coop_on then
+		local cm = rawget(_G, "coop_mode")
+		if type(cm) == "table" and type(cm.facts_of) == "function" and api and type(api.players) == "function" then
+			local okp, list = pcall(api.players)
+			if okp and type(list) == "table" then
+				for _, p in ipairs(list) do
+					local okf, facts = pcall(cm.facts_of, p.id)
+					if okf and type(facts) == "table" and type(facts.partner) == "number" and facts.partner > 0 then
+						far_partners = far_partners or {}
+						far_partners[facts.partner] = true
+					end
+				end
+			end
+		end
+	end
+
+	for k in squad:squad_members() do
+		local id = k and k.id
+		if id then
+			local npc = db and db.storage and db.storage[id] and db.storage[id].object
+			if npc and type(npc.is_talking) == "function" then
+				local okt, talking = pcall(npc.is_talking, npc)
+				if okt and talking then
+					return true
+				end
+			end
+			if talk_holder then
+				local okh, holder = pcall(talk_holder, id)
+				if okh and holder ~= nil then
+					return true
+				end
+			end
+			if far_partners and far_partners[id] then
+				return true
+			end
 		end
 	end
 
 	return false
 end
 
-function get_generic_sell_discount()
-	local condlist = ini_trade:r_string_to_condlist("trader", "discounts")
-	local sec = (condlist) and (xr_logic.pick_section_from_condlist(db.actor, nil, condlist))
-	if (not sec) or (sec == "") then
-		return 1
-	end
-
-	local factor = ini_trade:r_float_ex(sec, "sell") or 1
-	local eco_factor = game_difficulties.get_eco_factor("sell") or 1
-	
-	return factor * eco_factor
-end
-
-function get_base_cost(itm)
-	local sec, amount = string.match(itm, "(.*)__([1-9])")
-    if not sec then
-        return ini_sys:r_float(itm, "cost") or 0
-    end
-
-	-- itm is a multiuse item with a defined amount
-	local max_uses = ini_sys:r_float(sec, "max_uses") or amount
-	local cost = ini_sys:r_float(sec, "cost") or 0
-	return cost * (amount / max_uses)
-end
-
 function stop_talk_squad(squad)
-	if not squad then
+	if not squad or type(squad.squad_members) ~= "function" then
 		return
 	end
 
-	for k in squad:squad_members() do 
-		local npc = db.storage[k.id] and db.storage[k.id].object
-		if (npc) and (npc:is_talking()) then
-			db.actor:stop_talk()
-			npc:stop_talk()
+	for k in squad:squad_members() do
+		local npc = db and db.storage and db.storage[k.id] and db.storage[k.id].object
+		if npc and type(npc.is_talking) == "function" and npc:is_talking() then
+			if db and db.actor and type(db.actor.stop_talk) == "function" then
+				db.actor:stop_talk()
+			end
+			if type(npc.stop_talk) == "function" then
+				npc:stop_talk()
+			end
 		end
 	end
+end
+
+-- Shows the task completion confirmation message locally in this machine's language.
+-- Routed as `view` so coop_core_world_news does not double-relay it when invoked on the host.
+function show_confirmation_news(sender_name, sender_comm, finish_message, sender_icon)
+	if not is_local_player() then return end
+	if not (db and db.actor) then return end
+	if type(finish_message) ~= "string" or finish_message == "" then return end
+
+	local tr = game and game.translate_string
+	local comm_text = (type(sender_comm) == "string" and sender_comm ~= "")
+		and (tr and tr(sender_comm) or sender_comm) or ""
+	local msg_text = tr and tr(finish_message) or finish_message
+	local name_text = type(sender_name) == "string" and sender_name or ""
+
+	local message_title = comm_text ~= "" and string.format("%s, %s", name_text, comm_text) or name_text
+	local icon = (type(sender_icon) == "string" and sender_icon ~= "") and sender_icon or "ui_iconsTotal_grouping"
+
+	if xr_sound and type(xr_sound.set_sound_play) == "function" then
+		pcall(xr_sound.set_sound_play, AC_ID, "pda_tips")
+	end
+	pcall(db.actor.give_game_news, db.actor, message_title, msg_text, icon, 0, 5000, 0)
 end

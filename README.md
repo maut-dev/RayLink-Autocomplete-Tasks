@@ -1,29 +1,56 @@
-# Autocomplete Tasks
+# Autocomplete Tasks — RayLink Co-op Edition
 
-> Note: If you have any suggestions write me a [DM](https://www.moddb.com/messages/compose?to=Tosox) on ModDB or Discord [@tosox]
+Fork of **[Tosox/Autocomplete-Tasks](https://github.com/Tosox/Autocomplete-Tasks)** (`v2.1.5`) adapted for **[RayLink Co-op](https://github.com/stormie-labs/RayLink-Coop)** (S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.) — works seamlessly in **Hostplay Co-op**, **Dedicated / Split-Levels Server**, and **Single Player**.
 
-## Description
+> Original addon by [Tosox](https://github.com/Tosox/Autocomplete-Tasks), based on [AeneasH's Autocomplete Unofficial](https://www.moddb.com/mods/stalker-anomaly/addons/autocomplete-unofficial-1-5-1).
 
-This addon completes tasks as soon as the conditions are met without having to return to the task giver. By default it completes all bounty, mutant killing, assault and a few other tasks.
+---
 
-## What is new?
+## Что добавлено для RayLink Co-op (RU)
 
-Since [AeneasH's](https://www.moddb.com/members/aeneash) [Autocomplete Unofficial](https://www.moddb.com/mods/stalker-anomaly/addons/autocomplete-unofficial-1-5-1) following things have changed:
-* Compatibility with custom tasks (e.g. [Weird Task Framework](https://www.moddb.com/mods/stalker-anomaly/addons/weird-tasks-framework) tasks)
-* Improved performance
-* MCM support
+- **Авторитет хоста / world-сервера:** добавлен `gamedata/configs/coop_compat_autocomplete_tasks.ltx` (`z_autocomplete_tasks_core = host`) и проверки `coop_mode.decides_world()` — клиенты и map-серверы не запускают таймер автосдачи и не ломают зеркала задач.
+- **Корректная выдача наград и зачёта:** автокомплит выполняется через `coop_tasks.run_as(taker, ...)` от имени игрока, взявшего квест. Даже если хост в этот момент разговаривает с другим NPC, награда не «уходит» хосту и честно распределяется по настройкам `coop_share_rewards` (0/1/2/3) и `rep_share`.
+- **Кооп-проверка КПК (`pda_check`):** в MCM добавлена опция **«Кооп: учитывать КПК любого игрока»** (включена по умолчанию). Если выключить — проверяется КПК строго у игрока, взявшего задачу. Работает и в режиме раздельных локаций (split-levels).
+- **Защита диалогов клиентов:** перед автосдачей квестов с удалением отряда (заложники / шпион) проверяется `coop.talk_holder` и `coop_mode.facts_of` — если кто-то из игроков сейчас говорит с NPC из отряда, сдача откладывается до закрытия диалога (защита от вылетов).
+- **Чистая отвязка компаньонов:** для квестов на эвакуацию шпиона вызывается `axr_companions.dismiss_special_squad` (корректно обновляющий `coop_npc_companions`), а очистка безопасно работает даже при оффлайн-NPC.
+- **Локализованные уведомления всем участникам:** PDA-сообщение от заказчика отправляется через `coop.sync.broadcast` с учётом аудитории задачи (в режиме раздельных карт), без дублирования от `coop_core_world_news`, со звуком `pda_tips` и переводом на язык каждого игрока.
+- **Исправления оригинала:** компенсация предметов деньгами применяется только к реально автозавершённым задачам (при ручной сдаче у торговца выдаются физические предметы); кэш компенсации сбрасывается при смене настроек MCM и загрузке сохранения; добавлена защита от ошибок в `CreateTimeEvent`.
 
-## Installation
+### Установка (MO2 / G.A.M.M.A. / RayLink)
 
-* Install the mod (preferably with [Mod Organizer](https://github.com/ModOrganizer2/modorganizer/releases/))
-* Open the game and enjoy
+> **Важно:** RayLink сверяет файлы `gamedata\` при подключении, поэтому мод должен быть установлен **одинаково у хоста и у всех клиентов**.
+
+1. Отключите/удалите оригинальный `Autocomplete Tasks` (если был установлен).
+2. Установите архив мода в **Mod Organizer 2** (или скопируйте `gamedata/` в папку игры).
+3. Настройте категории в **MCM → Autocomplete Tasks** (в коопе действуют настройки хоста).
+
+---
+
+## What's New for RayLink Co-op (EN)
+
+- **World-authority execution:** ships `gamedata/configs/coop_compat_autocomplete_tasks.ltx` (`z_autocomplete_tasks_core = host`) plus `coop_mode.decides_world()` guards so clients and map servers never run the autocompletion timer or touch mirrored task stubs.
+- **Taker-preserving rewards:** runs `tm:set_task_completed(tid)` via `coop_tasks.run_as(taker, ...)`, preventing host-talking reward theft and respecting `coop_share_rewards` and `rep_share`.
+- **Co-op aware PDA check:** adds MCM toggle **Co-op: Accept PDA from any player** (enabled by default; disable to check only the task taker's inventory), supporting split levels.
+- **Client dialog safety:** checks `coop.talk_holder` and `coop_mode.facts_of` before removing hostage/spy squads, deferring autocompletion until players finish talking.
+- **Co-op companion cleanup:** spy extraction cleanup calls `axr_companions.dismiss_special_squad` (`coop_npc_companions` compatible) and works safely even when the spy NPC is offline.
+- **Localized audience-aware confirmation news:** broadcasts via `coop.sync.broadcast` with per-player localization, `pda_tips` sound, split-level audience filtering, and zero double-relay.
+- **Vanilla bug fixes:** item-to-money compensation applies only to autocompleted tasks (manual turn-ins keep physical items), compensation cache invalidates on `on_option_change` / `load_state`, and timer loop is `pcall`-protected.
+
+### Installation
+
+> Both the **host** and all **clients** must have the mod installed with identical files to pass RayLink's content check.
+
+1. Disable/remove the original single-player `Autocomplete Tasks` mod if installed.
+2. Install the mod via [Mod Organizer 2](https://github.com/ModOrganizer2/modorganizer/releases/) (or copy `gamedata/` into your game folder).
+3. Configure task categories in **MCM → Autocomplete Tasks** (host settings govern the session).
+
+---
 
 ## I want to whitelist/blacklist task X
-1. Get the ID of the task. It should look something like this: bar_visitors_barman_stalker_trader_task_2. You can find all vanilla tasks defined in this directory after unpacking the game files: gamedata/configs/misc/task/tm_\*.ltx
-2. If you only know the name of the task you can check gamedata/configs/text/[eng/rus]/st_quests_\*.xml and search for the name of the task
-3. Next, copy the text above the title in the quotation marks without "_name" from the end. Now you have the task ID
-4. Paste the task ID in the whitelist/blacklist input field in the MCM settings (Autocomplete Tasks -> Other).  Make sure to separate multiple ids with a comma (",").
-5. Apply the changes
+
+1. Get the ID of the task (e.g. `bar_visitors_barman_stalker_trader_task_2`). Vanilla tasks are defined in `gamedata/configs/misc/task/tm_*.ltx`.
+2. If you only know the name of the task, check `gamedata/configs/text/[eng/rus]/st_quests_*.xml` and copy the string ID without `_name`.
+3. Paste the task ID into **MCM → Autocomplete Tasks → Other → Whitelist / Blacklist** (comma-separated) and apply changes.
 
 ## Preview
 

@@ -9,127 +9,133 @@
 		<text>Общие настройки</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_enable">
-		<text>Включить автоматическое завершение</text>
+		<text>Включить автозавершение</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_enable_desc">
-		<text>Включает логику автоматическое завершение</text>
+		<text>Включает основную логику автоматического завершения заданий</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_pda_check">
 		<text>Включить проверку КПК</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_pda_check_desc">
-		<text>Авто-выполнение заданий только в том случае, если у игрока есть КПК</text>
+		<text>Автозавершать задания только при наличии КПК</text>
+	</string>
+	<string id="ui_mcm_autocomplete_tasks_at_general_pda_check_any_player">
+		<text>Кооп: учитывать КПК любого игрока</text>
+	</string>
+	<string id="ui_mcm_autocomplete_tasks_at_general_pda_check_any_player_desc">
+		<text>В RayLink Co-op задание завершается, если КПК есть у любого игрока в группе. Если выключено, проверяется КПК только у взявшего задание.</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_compensate_item_rewards">
-		<text>Компенсировать предметы награды деньгами</text>
+		<text>Компенсировать наградные предметы деньгами</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_compensate_item_rewards_desc">
-		<text>Заменить полученные предметы на их денежный эквивалент</text>
+		<text>Заменять предметы из награды их денежным эквивалентом</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_compensation_coefficient">
 		<text>Коэффициент компенсации</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_compensation_coefficient_desc">
-		<text>1.0 - Базовая стоимость предметы</text>
+		<text>1.0 — базовая стоимость предмета</text>
 	</string>
-	
+
 	<string id="ui_mcm_menu_at_general_tasks">
 		<text>Общие задачи</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_assault">
-		<text>Задачи зачистка лагеря</text>
+		<text>Зачистка лагеря</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_assault_desc">
-		<text>Уничтожайте мутантов или вражеских сталкеры</text>
+		<text>Уничтожить мутантов или вражеских сталкеров</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_bounty">
-		<text>Задачи награда за голову</text>
+		<text>Награда за голову</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_bounty_desc">
-		<text>Устраните конкретного сталкер</text>
+		<text>Устранить конкретного сталкера</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_hostage">
-		<text>Задачи заложников</text>
+		<text>Спасение заложника</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_hostage_desc">
-		<text>Уничтожьте вражеских сталкеры и спасите заложницу</text>
+		<text>Уничтожить вражеских сталкеров и спасти заложника</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_spy_extract">
-		<text>Задачи по извлечению шпиона</text>
+		<text>Эвакуация шпиона</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_spy_extract_desc">
-		<text>Уничтожьте вражеский отряд и извлеките шпиона</text>
+		<text>Уничтожить вражеский отряд и вывести шпиона</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_fate">
-		<text>Задачи судьбы</text>
+		<text>Задания по поиску отрядов</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_fate_desc">
-		<text>Задание "Радиомолчание", "Общее бремя" и "Отследить сигнал SOS"</text>
+		<text>Задания «Радиомолчание», «Общее бремя» и «Отследить сигнал SOS»</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_scripted">
-		<text>Сюжетные задачи</text>
+		<text>Скриптовые задания</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_scripted_desc">
-		<text>Задание "Вернуть товар Сидоровича", "Найти пропавшего бойца «Долга»" и "Вернуть прототип детектора"</text>
+		<text>Задания «Вернуть товар Сидоровича», «Найти пропавшего бойца «Долга»» и «Вернуть прототип детектора»</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_fetch">
-		<text>Задачи сбор предметов</text>
+		<text>Сбор предметов</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_fetch_desc">
-		<text>Найдите несколько специфических предметов и верните их тому, кто дает задание</text>
+		<text>Найти указанные предметы и вернуть их заказчику</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_retrieve">
-		<text>Задачи возврата</text>
+		<text>Поиск предмета в тайнике</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_retrieve_desc">
-		<text>Поиск заданного тайника и возврат определенного предмета из него выдавшему задание</text>
+		<text>Обыскать указанный тайник и вернуть найденный предмет заказчику</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_measurements">
-		<text>Замеры задачи</text>
+		<text>Замеры аномалий</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_measurements_desc">
-		<text>Проведите замеры в аномальном поле</text>
+		<text>Провести замеры в аномальном поле</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_scanner">
-		<text>Разместить задачи сканера</text>
+		<text>Установка сканера</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_general_tasks_scanner_desc">
-		<text>Задание "Исследование аномалий" и "Жажда знаний: установить сканер рядом с аномалией «Симбионт»"</text>
+		<text>Задания «Исследование аномалий» и «Жажда знаний: установить сканер рядом с аномалией «Симбионт»»</text>
 	</string>
 
 	<string id="ui_mcm_menu_at_special_tasks">
 		<text>Специальные задачи</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_special_tasks_snitch">
-		<text>Задание "Топ-10"</text>
+		<text>Задание «Топ-10»</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_special_tasks_spring_clean">
-		<text>Задание "Сафари"</text>
+		<text>Задание «Сафари»</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_special_tasks_defend_pump_station">
-		<text>Задание "А топи здесь тихие..."</text>
+		<text>Задание «А топи здесь тихие...»</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_special_tasks_destroy_btrs">
-		<text>Задание "Страйкер"</text>
+		<text>Задание «Страйкер»</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_special_tasks_research_hunt">
-		<text>Задание "Охотники за знаниями"</text>
+		<text>Задание «Охотники за знаниями»</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_special_tasks_recover_tracker">
-		<text>Задание "В мире животных-мутантов"</text>
+		<text>Задание «В мире животных-мутантов»</text>
 	</string>
 
 	<string id="ui_mcm_menu_at_other">
 		<text>Другие настройки</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_other_whitelist">
-		<text>белый список</text>
+		<text>Белый список</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_other_blacklist">
-		<text>Черный список</text>
+		<text>Чёрный список</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_other_debug">
-		<text>Включить отладочного журналов</text>
+		<text>Включить отладочные логи</text>
 	</string>
 	<string id="ui_mcm_autocomplete_tasks_at_other_debug_desc">
 		<text>Полезно только для моддеров</text>

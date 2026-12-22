@@ -1,40 +1,57 @@
--- Autocomplete Tasks (23-03-17)
--- Autocomplete v3 (20-01-08)
--- For Anomaly 1.5 Update 4 Hotfix 8.1 (19-12-05)
+-- Autocomplete Tasks (RayLink Co-op Edition)
+-- Based on Autocomplete Tasks v2.1.5 for S.T.A.L.K.E.R. Anomaly / G.A.M.M.A.
+-- Co-op support: host/world-server authoritative execution, taker reward preservation,
+-- party/taker PDA check, safe client dialog protection, companion cleanup, and
+-- audience-aware localized confirmation messages via coop.sync.
 
 local get_mcm_config = autocomplete_tasks_mcm.get_config
 local dbg_printf = autocomplete_tasks_utils.dbg_printf
 
 local CHECK_INTERVAL = 2.0
+local SYNC_CONFIRM_EVENT = "at.confirm"
 
 _task_cache = {}
 _task_compensation_prices = {}
+_autocompleting_tasks = {}
 
-function do_autocompletion()
-	-- Check if user enabled autocompletion
-	if not get_mcm_config("at_general", "enable") then return end
-
-	-- Check if user enabled the pda check and return if actor doesn't have a pda
-	if get_mcm_config("at_general", "pda_check") and not autocomplete_tasks_utils.has_pda(db.actor) then return end
-
-	-- Interate tasks
-	local tm = task_manager.get_task_manager()
-	for tid, tsk in pairs(tm.task_info) do
-		-- Complete task if the check returns true
-		if not should_autocomplete(tid, tsk.stage) then
-			goto continue
-		end
-
-		printf("[AT] Autocompleting task: %s", tid)
-		send_confirmation_message(tid, tsk.task_giver_id)
-
-		tm:set_task_completed(tid)
-		post_completion_cleanup(_task_cache[tid].target_functor, tid)
-
-		:: continue ::
-	end
+-------------------------------------------------------------------------------
+-- Co-op role helpers (single-player safe when RayLink engine is absent)
+-------------------------------------------------------------------------------
+local function coop_api()
+	return rawget(_G, "coop")
 end
 
+local function is_coop_active()
+	local api = coop_api()
+	if not (api and type(api.is_active) == "function") then return false end
+	local ok, active = pcall(api.is_active)
+	return ok and active == true
+end
+
+-- True in single player, on the co-op host (hostplay), and on a dedicated world server.
+-- False on co-op clients and map servers.
+function is_world_authority()
+	if not is_coop_active() then return true end
+	local cm = rawget(_G, "coop_mode")
+	if type(cm) == "table" and type(cm.decides_world) == "function" then
+		local ok, decides = pcall(cm.decides_world)
+		return ok and decides == true
+	end
+	local api = coop_api()
+	if api and type(api.is_host) == "function" then
+		local ok, host = pcall(api.is_host)
+		return ok and host == true
+	end
+	return false
+end
+
+local function trim(s)
+	return (string.match(tostring(s or ""), "^%s*(.-)%s*$"))
+end
+
+-------------------------------------------------------------------------------
+-- Helpers: task lists, stages, busy-dialog checks
+-------------------------------------------------------------------------------
 function should_complete_by_task_functor(task_functor_name)
 	-- Check assault task
 	if task_functor_name == "assault_task_target_functor"
@@ -89,16 +106,102 @@ function should_complete_by_task_functor(task_functor_name)
 	return false
 end
 
+function is_listed(list, tid)
+	if type(list) ~= "string" or list == "" or list == "none" then return false end
+
+	local tids = str_explode(list, ",")
+	for i = 1, #tids do
+		if trim(tids[i]) == tid then
+			return true
+		end
+	end
+
+	return false
+end
+
+function normalize_complete_stage(task_functor_name, stage)
+	-- Adjust complete stage for tasks like "Search and Rescue"
+	stage = tonumber(stage)
+	if not stage then return nil end
+
+	if task_functor_name == "spy_task_target_functor" then
+		stage = stage - 1
+	end
+
+	return stage
+end
+
+-- Defer autocompleting hostage/spy tasks while any player is actively talking to the target squad
+-- so we never yank a dialog out from under a client or cause a release-during-talk CTD.
+local function is_task_squad_talking(tid, task_functor_name)
+	if task_functor_name ~= "simulation_task_target" and task_functor_name ~= "spy_task_target_functor" then
+		return false
+	end
+
+	local var = load_var and db and db.actor and load_var(db.actor, tid)
+	local squad_id = type(var) == "table" and (var.squad_id or var.target_id) or nil
+	if not squad_id then return false end
+
+	local se_obj = alife_object and alife_object(squad_id)
+	if not se_obj then return false end
+
+	if type(se_obj.squad_members) == "function" then
+		return autocomplete_tasks_utils.is_squad_talking(se_obj)
+	end
+
+	-- If target_id was an individual NPC, resolve its squad if possible
+	if se_obj.group_id and se_obj.group_id ~= 65535 then
+		local sq = alife_object(se_obj.group_id)
+		if sq and type(sq.squad_members) == "function" then
+			return autocomplete_tasks_utils.is_squad_talking(sq)
+		end
+	end
+
+	return false
+end
+
+-------------------------------------------------------------------------------
+-- Confirmation message (localized on every recipient, audience-aware)
+-------------------------------------------------------------------------------
+local function broadcast_confirmation(tid, payload)
+	local api = coop_api()
+	local sync = is_coop_active() and api and type(api.sync) == "table" and api.sync or nil
+	if not (sync and type(sync.broadcast) == "function") then
+		autocomplete_tasks_utils.show_confirmation_news(payload.name, payload.comm, payload.msg, payload.icon)
+		return
+	end
+
+	-- Respect split-level task audience when present; otherwise broadcast to everyone (including host)
+	local ct = rawget(_G, "coop_tasks")
+	local aud = type(ct) == "table" and type(ct.task_audience) == "function" and ct.task_audience() or nil
+	local rec = type(aud) == "table" and type(aud.record) == "function" and aud.record(tid) or nil
+	if type(rec) == "table" and type(rec.inn) == "table" and type(ct.character_of) == "function" then
+		local okp, list = pcall(api.players)
+		if okp and type(list) == "table" then
+			for _, p in ipairs(list) do
+				local okc, char_id = pcall(ct.character_of, p.id)
+				if okc and char_id ~= nil and rec.inn[char_id] == true then
+					pcall(sync.broadcast, SYNC_CONFIRM_EVENT, payload, { to = p.id })
+				end
+			end
+			return
+		end
+	end
+
+	pcall(sync.broadcast, SYNC_CONFIRM_EVENT, payload)
+end
+
 function send_confirmation_message(tid, sender_id)
 	-- Check if task complete description exists
-	local finish_message = _task_cache[tid].task_complete_descr
+	local cached = _task_cache[tid]
+	local finish_message = cached and cached.task_complete_descr
 	if not finish_message then
 		dbg_printf("[AT] Couldn't send confirmation message: finish message doesn't exist")
 		return
 	end
 
 	-- Check if task giver is valid
-	local sender_obj = alife_object(sender_id)
+	local sender_obj = sender_id and alife_object and alife_object(sender_id)
 	if not sender_obj then
 		printf("![AT] Couldn't send confirmation message: task giver is nil")
 		return
@@ -106,7 +209,7 @@ function send_confirmation_message(tid, sender_id)
 
 	-- Check if task giver is a squad
 	-- Note: the task giver id for the toolkit fetch tasks by technicians is the id of a squad for some reason
-	if sender_obj:clsid() == clsid.online_offline_group_s then
+	if clsid and clsid.online_offline_group_s and sender_obj:clsid() == clsid.online_offline_group_s then
 		local commander_obj = alife_object(sender_obj:commander_id())
 		if not commander_obj then
 			printf("![AT] Couldn't send confirmation message: task giver is an invalid squad")
@@ -122,35 +225,24 @@ function send_confirmation_message(tid, sender_id)
 		return
 	end
 
-	xr_sound.set_sound_play(AC_ID, "pda_tips")
-	local message_title = string.format("%s, %s", sender_obj:character_name(), game.translate_string(sender_obj:community()))
-	db.actor:give_game_news(message_title, game.translate_string(finish_message), sender_obj:character_icon(), 0, 5000, 0)
+	local payload = {
+		name = tostring(sender_obj:character_name() or ""),
+		comm = tostring(sender_obj:community() or ""),
+		msg  = tostring(finish_message),
+		icon = tostring(sender_obj:character_icon() or ""),
+	}
+
+	broadcast_confirmation(tid, payload)
 end
 
-function is_listed(list, tid)
-	if list == "none" then return false end
-
-	local tids = str_explode(list, ",")
-	for i = 1, #tids do
-		if tids[i] == tid then
-			return true
-		end
-	end
-
-	return false
-end
-
+-------------------------------------------------------------------------------
+-- Post-completion cleanup (co-op & offline/split-level safe)
+-------------------------------------------------------------------------------
 function post_completion_cleanup(task_functor_name, task_id)
 	if task_functor_name == "spy_task_target_functor" then
 		local var = load_var(db.actor, task_id)
 		if not var then
 			printf("![AT] An error occurred during post completion cleanup for %s: var is nil", task_id)
-			return
-		end
-	
-		local spy_obj = var.spy_id and level.object_by_id(var.spy_id)
-		if not spy_obj then
-			printf("![AT] An error occurred during post completion cleanup for %s: spy_obj is nil", task_id)
 			return
 		end
 
@@ -160,83 +252,99 @@ function post_completion_cleanup(task_functor_name, task_id)
 			return
 		end
 
+		-- Notify RayLink's companion tracker (coop_npc_companions wraps dismiss_special_squad)
+		if axr_companions and type(axr_companions.dismiss_special_squad) == "function" then
+			pcall(axr_companions.dismiss_special_squad, se_squad)
+		end
+
 		se_squad.scripted_target = nil
 		se_squad.current_action = nil
-		axr_companions.companion_squads[se_squad.id] = nil
+		if axr_companions and axr_companions.companion_squads then
+			axr_companions.companion_squads[se_squad.id] = nil
+		end
 
-		xr_logic.restore_scheme_and_logic(spy_obj)
-		spy_obj:disable_info_portion("npcx_is_companion")
-		spy_obj:disable_info_portion("npcx_beh_cannot_dismiss")
+		-- Online cleanup when the spy is loaded on this process (may be nil on a world server or if offline)
+		local spy_obj = var.spy_id and level and level.object_by_id and level.object_by_id(var.spy_id)
+		if spy_obj then
+			if xr_logic and type(xr_logic.restore_scheme_and_logic) == "function" then
+				pcall(xr_logic.restore_scheme_and_logic, spy_obj)
+			end
+			pcall(spy_obj.disable_info_portion, spy_obj, "npcx_is_companion")
+			pcall(spy_obj.disable_info_portion, spy_obj, "npcx_beh_cannot_dismiss")
+		end
 
-		local se_spy = alife_object(var.spy_id)
+		-- Server-object cleanup always runs (even if spy is offline / on a map server)
+		local se_spy = var.spy_id and alife_object(var.spy_id)
 		if se_spy then
 			local sname = se_spy:name()
 			se_save_var(var.spy_id, sname, "companion", nil)
-			se_save_var(var.spy_id, sname, "companion_cannot_dismiss", nil) 
+			se_save_var(var.spy_id, sname, "companion_cannot_dismiss", nil)
 			se_save_var(var.spy_id, sname, "companion_cannot_teleport", nil)
 		end
-		
-		-- need to remove squad, player_id remains the original so it can get targeted by other tasks
-		SIMBOARD:remove_squad(se_squad)
+
+		-- Re-check squad existence in case dismiss_special_squad already released it
+		if alife_object(var.squad_id) and SIMBOARD and type(SIMBOARD.remove_squad) == "function" then
+			SIMBOARD:remove_squad(se_squad)
+		end
 	end
 end
 
-function normalize_complete_stage(task_functor_name, stage)
-	-- Adjust complete stage for tasks like "Search and Rescue"
-	stage = tonumber(stage)
-
-	if task_functor_name == "spy_task_target_functor" then
-		stage = stage - 1
-	end
-
-	return stage
-end
-
+-------------------------------------------------------------------------------
+-- Item reward compensation
+-------------------------------------------------------------------------------
 function calculate_task_compensation(reward_table)
-	if not reward_table then return {}, 0, 0 end
+	if not reward_table then return { rewards = {}, min = 0, max = 0 } end
 
 	local min_reward, max_reward = 0, 0
 	local cleaned_rewards = {}
+	local discount = autocomplete_tasks_utils.get_generic_sell_discount()
+	local coeff = tonumber(get_mcm_config("at_general", "compensation_coefficient")) or 0.4
 
 	for _, attrs in pairs(reward_table) do
-		if not attrs or not attrs[1] then goto continue end
+		if attrs and attrs[1] then
+			local attr_name, attr_args = attrs[1], attrs[3]
 
-		local attr_name, attr_args = attrs[1], attrs[3]
+			if attr_name == "reward_money" and attr_args and attr_args[1] then
+				local money = tonumber(attr_args[1]) or 0
+				min_reward = min_reward + money
+				max_reward = max_reward + money
 
-		if attr_name == "reward_money" then
-			local money = tonumber(attr_args[1])
-			min_reward = min_reward + money
-			max_reward = max_reward + money
+			elseif attr_name == "reward_random_money" and attr_args and attr_args[1] and attr_args[2] then
+				local money_min = tonumber(attr_args[1]) or 0
+				local money_max = tonumber(attr_args[2]) or money_min
+				min_reward = min_reward + money_min
+				max_reward = max_reward + money_max
 
-		elseif attr_name == "reward_random_money" then
-			local money_min = tonumber(attr_args[1])
-			local money_max = tonumber(attr_args[2])
-			min_reward = min_reward + money_min
-			max_reward = max_reward + money_max
+			elseif attr_name == "reward_item" and attr_args and attr_args[1] then
+				local cost = autocomplete_tasks_utils.get_base_cost(attr_args[1])
+				local price = cost * discount * coeff
+				min_reward = min_reward + price
+				max_reward = max_reward + price
 
-		elseif attr_name == "reward_item" then
-			local cost = autocomplete_tasks_utils.get_base_cost(attr_args[1])
-			local price = cost * autocomplete_tasks_utils.get_generic_sell_discount() * get_mcm_config("at_general", "compensation_coefficient")
-			min_reward = min_reward + price
-			max_reward = max_reward + price
+			elseif attr_name == "reward_random_item" and type(attr_args) == "table" then
+				local low, high = math.huge, -math.huge
+				local found_any = false
+				for _, item in pairs(attr_args) do
+					local cost = autocomplete_tasks_utils.get_base_cost(item)
+					local price = cost * discount * coeff
+					if price > high then high = price end
+					if price < low then low = price end
+					found_any = true
+				end
+				if found_any then
+					min_reward = min_reward + low
+					max_reward = max_reward + high
+				end
 
-		elseif attr_name == "reward_random_item" then
-			local low, high = math.huge, -math.huge
-			for _, item in pairs(attr_args) do
-				local cost = autocomplete_tasks_utils.get_base_cost(item)
-				local price = cost * autocomplete_tasks_utils.get_generic_sell_discount() * get_mcm_config("at_general", "compensation_coefficient")
-				if price > high then high = price end
-				if price < low then low = price end
+			else
+				table.insert(cleaned_rewards, attrs)
 			end
-			min_reward = min_reward + low
-			max_reward = max_reward + high
-
-		else
-			table.insert(cleaned_rewards, attrs)
 		end
-
-		::continue::
 	end
+
+	min_reward = math.floor(min_reward)
+	max_reward = math.floor(max_reward)
+	if max_reward < min_reward then max_reward = min_reward end
 
 	if min_reward > 0 and max_reward > 0 then
 		table.insert(cleaned_rewards, {
@@ -247,17 +355,16 @@ function calculate_task_compensation(reward_table)
 	return { rewards = cleaned_rewards, min = min_reward, max = max_reward }
 end
 
-
+-------------------------------------------------------------------------------
+-- Autocompletion evaluation & execution
+-------------------------------------------------------------------------------
 function should_autocomplete(tid, stage)
 	-- Check if task is already cached
 	if not _task_cache[tid] then
-		-- Check if task is defined in the task manager
 		local parsed_data = utils_data.parse_ini_section_to_array(task_manager.task_ini, tid)
 		if not parsed_data then
 			printf("[AT] Unable to autocomplete task: %s", tid)
 		end
-
-		-- Add task to cache
 		_task_cache[tid] = parsed_data or {}
 	end
 
@@ -277,15 +384,17 @@ function should_autocomplete(tid, stage)
 	-- Check if task is not a storyline task
 	if (tsk.storyline) and (tsk.storyline == "true") then return false end
 
-	-- Check if task is whitelisted
-	if is_listed(get_mcm_config("at_other", "whitelist"), tid) then return true end
+	-- Check if task is whitelisted (still requires reaching stage_complete so tasks don't finish before objectives!)
+	local whitelisted = is_listed(get_mcm_config("at_other", "whitelist"), tid)
 
 	-- Check if task is blacklisted
-	if is_listed(get_mcm_config("at_other", "blacklist"), tid) then return false end
+	if not whitelisted and is_listed(get_mcm_config("at_other", "blacklist"), tid) then return false end
 
-	-- Check if task has a whitelisted target functor
-	if not tsk.target_functor then return false end
-	if not should_complete_by_task_functor(tsk.target_functor) then return false end
+	-- Check if task has a whitelisted target functor (unless explicitly whitelisted by task id)
+	if not whitelisted then
+		if not tsk.target_functor then return false end
+		if not should_complete_by_task_functor(tsk.target_functor) then return false end
+	end
 
 	-- Check if task reached last stage
 	if not stage then return false end
@@ -296,10 +405,92 @@ function should_autocomplete(tid, stage)
 	return true
 end
 
+local function complete_task_for_taker(tm, tid)
+	if is_coop_active() then
+		local ct = rawget(_G, "coop_tasks")
+		if type(ct) == "table" and type(ct.run_as) == "function" and type(ct.taker) == "function" then
+			local ok_t, taker = pcall(ct.taker, tid)
+			if ok_t and type(taker) == "number" and taker > 0 then
+				-- Run in the taker's request context so host_talking() cannot steal credit/rewards
+				ct.run_as(taker, tm.set_task_completed, tm, tid)
+				return
+			end
+		end
+	end
+	tm:set_task_completed(tid)
+end
+
+function do_autocompletion()
+	-- Only the world decider (co-op host, dedicated world server, or single player) runs autocompletion
+	if not is_world_authority() then return end
+
+	-- Check if user enabled autocompletion
+	if not get_mcm_config("at_general", "enable") then return end
+
+	local pda_check_enabled = get_mcm_config("at_general", "pda_check")
+	local pda_any_player = get_mcm_config("at_general", "pda_check_any_player")
+
+	local tm = task_manager and task_manager.get_task_manager and task_manager.get_task_manager()
+	if not (tm and type(tm.task_info) == "table") then return end
+
+	-- Prune stale in-flight flags for tasks no longer in task_info
+	for tid in pairs(_autocompleting_tasks) do
+		if tm.task_info[tid] == nil then
+			_autocompleting_tasks[tid] = nil
+		end
+	end
+
+	-- Iterate active tasks
+	for tid, tsk in pairs(tm.task_info) do
+		if (not _autocompleting_tasks[tid]) and should_autocomplete(tid, tsk.stage) then
+			local pda_ok = (not pda_check_enabled) or autocomplete_tasks_utils.has_pda_for_task(tid, pda_any_player)
+			if pda_ok then
+				local cached = _task_cache[tid]
+				local functor = cached and cached.target_functor
+				if is_task_squad_talking(tid, functor) then
+					dbg_printf("[AT] Deferring autocomplete of %s: a player is talking to the task squad", tid)
+				else
+					printf("[AT] Autocompleting task: %s", tid)
+					_autocompleting_tasks[tid] = true
+
+					local ok_complete, err_complete = pcall(function()
+						send_confirmation_message(tid, tsk.task_giver_id)
+						complete_task_for_taker(tm, tid)
+						post_completion_cleanup(functor, tid)
+					end)
+					if not ok_complete then
+						_autocompleting_tasks[tid] = nil
+						printf("![AT] Error autocompleting task %s: %s", tostring(tid), tostring(err_complete))
+					end
+				end
+			end
+		end
+	end
+end
+
+-------------------------------------------------------------------------------
+-- Lifecycle & Cache Management
+-------------------------------------------------------------------------------
+local function clear_caches()
+	_task_cache = {}
+	_task_compensation_prices = {}
+	_autocompleting_tasks = {}
+end
+
+local function clear_compensation_cache()
+	_task_compensation_prices = {}
+end
+
 function actor_on_first_update()
+	if not is_world_authority() then return end
+
 	-- Run the check every 'CHECK_INTERVAL' seconds
 	CreateTimeEvent("autocomplete_tasks", "check_autocomplete_tasks", CHECK_INTERVAL, function()
-		do_autocompletion()
+		if not is_world_authority() then return true end
+		local ok, err = pcall(do_autocompletion)
+		if not ok then
+			printf("![AT] Error in autocomplete loop: %s", tostring(err))
+		end
 		ResetTimeEvent("autocomplete_tasks", "check_autocomplete_tasks", CHECK_INTERVAL)
 		return false
 	end)
@@ -307,72 +498,95 @@ end
 
 function on_game_start()
 	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
+	RegisterScriptCallback("on_option_change", clear_compensation_cache)
+	RegisterScriptCallback("load_state", clear_caches)
+
+	-- Register client/host confirmation news receiver on RayLink's coop.sync channel
+	local api = coop_api()
+	if api and type(api.sync) == "table" and type(api.sync.on) == "function" then
+		pcall(api.sync.on, SYNC_CONFIRM_EVENT, function(args)
+			if type(args) ~= "table" then return end
+			autocomplete_tasks_utils.show_confirmation_news(args.name, args.comm, args.msg, args.icon)
+		end)
+	end
 end
 
-task_manager_task_callback = task_manager.task_callback
-task_manager.task_callback = function(tsk, stage)
-	-- Check if user wants to compensate items
-	if (not get_mcm_config("at_general", "enable")) or (not get_mcm_config("at_general", "compensate_item_rewards")) then
-		task_manager_task_callback(tsk, stage)
-		return
+-------------------------------------------------------------------------------
+-- Monkey patches (guarded by world authority)
+-------------------------------------------------------------------------------
+if task_manager and type(task_manager.task_callback) == "function" then
+	task_manager_task_callback = task_manager.task_callback
+	task_manager.task_callback = function(tsk, stage)
+		if not is_world_authority() then
+			return task_manager_task_callback(tsk, stage)
+		end
+
+		local ok_id, tsk_id = pcall(function() return tsk and tsk:get_id() end)
+		tsk_id = ok_id and tsk_id or nil
+		local was_autocompleted = tsk_id ~= nil and _autocompleting_tasks[tsk_id] == true
+
+		if tsk_id and (stage == task.completed or stage == task.fail) then
+			_autocompleting_tasks[tsk_id] = nil
+		end
+
+		-- Check if user wants to compensate items
+		if (not get_mcm_config("at_general", "enable")) or (not get_mcm_config("at_general", "compensate_item_rewards")) then
+			return task_manager_task_callback(tsk, stage)
+		end
+
+		-- Check if completed stage
+		if stage ~= task.completed then
+			dbg_printf("[AT] No compensation for task %s: not completed yet", tostring(tsk_id))
+			return task_manager_task_callback(tsk, stage)
+		end
+
+		-- Only compensate tasks that were actually autocompleted (manual turn-ins keep their physical item rewards)
+		if not was_autocompleted then
+			dbg_printf("[AT] No compensation for task %s: task was not autocompleted", tostring(tsk_id))
+			return task_manager_task_callback(tsk, stage)
+		end
+
+		if (not tsk_id) or (not _task_cache[tsk_id]) then
+			dbg_printf("[AT] No compensation for task %s: task not cached", tostring(tsk_id))
+			return task_manager_task_callback(tsk, stage)
+		end
+
+		-- Get task info about task
+		local rtask = task_manager.get_task_manager().task_info[tsk_id]
+		if (not rtask) or (not rtask.on_complete) or (not rtask.on_complete[1]) or (not rtask.on_complete[1][3]) then
+			dbg_printf("[AT] No compensation for task %s: on_complete attribute is non-existent or invalid", tsk_id)
+			return task_manager_task_callback(tsk, stage)
+		end
+
+		-- Compute/get task compensation prices
+		local compensation = _task_compensation_prices[tsk_id]
+		if not compensation then
+			compensation = calculate_task_compensation(rtask.on_complete[1][3])
+			_task_compensation_prices[tsk_id] = compensation
+		end
+		if not compensation then
+			printf("![AT] No compensation for task %s: no compensation prices found", tsk_id)
+			return task_manager_task_callback(tsk, stage)
+		end
+
+		dbg_printf("[AT] Before edit of on complete table: \n%s", utils_data.print_table(rtask.on_complete[1][3], nil, true))
+		dbg_printf("[AT] Used sell discount %s for compensation", autocomplete_tasks_utils.get_generic_sell_discount())
+		dbg_printf("[AT] Total reward after item compensation with min reward %s and max reward %s", compensation.min, compensation.max)
+		rtask.on_complete[1][3] = compensation.rewards
+		dbg_printf("[AT] After edit of on complete table: \n%s", utils_data.print_table(rtask.on_complete[1][3], nil, true))
+
+		return task_manager_task_callback(tsk, stage)
 	end
-
-	local tsk_id = tsk:get_id()
-
-	-- Check if last stage
-	if stage ~= task.completed then
-		dbg_printf("[AT] No compensation for task %s: not completed yet", tsk_id)
-		task_manager_task_callback(tsk, stage)
-		return
-	end
-
-	-- Check if task id is cached
-	if (not tsk_id) or (not _task_cache[tsk_id]) then
-		dbg_printf("[AT] No compensation for task %s: task not cached", tsk_id)
-		task_manager_task_callback(tsk, stage)
-		return
-	end
-
-	-- Check if task should get autocompleted
-	if not should_autocomplete(tsk_id, _task_cache[tsk_id].stage_complete) then
-		dbg_printf("[AT] No compensation for task %s: task category not enabled", tsk_id)
-		task_manager_task_callback(tsk, stage)
-		return
-	end
-
-	-- Get task info about task
-	local rtask = task_manager.get_task_manager().task_info[tsk_id]
-	if (not rtask) or (not rtask.on_complete) or (not rtask.on_complete[1]) or (not rtask.on_complete[1][3]) then
-		printf("![AT] No compensation for task %s: on_complete attribute is non-existent or invalid", tsk_id)
-		task_manager_task_callback(tsk, stage)
-		return
-	end
-
-	-- Get task compensation prices
-	local compensation = _task_compensation_prices[tsk_id]
-	if not compensation then
-		printf("![AT] No compensation for task %s: no compensation prices found", tsk_id)
-		task_manager_task_callback(tsk, stage)
-		return
-	end
-
-	dbg_printf("[AT] Before edit of on complete table: \n%s", utils_data.print_table(rtask.on_complete[1][3], nil, true))
-
-	-- Assign table copy to 'on_complete' rewards table for task
-	dbg_printf("[AT] Used sell discount %s for compensation", autocomplete_tasks_utils.get_generic_sell_discount())
-	dbg_printf("[AT] Total reward after item compensation with min reward %s and max reward %s", compensation.min, compensation.max)
-	rtask.on_complete[1][3] = compensation.rewards
-
-	dbg_printf("[AT] After edit of on complete table: \n%s", utils_data.print_table(rtask.on_complete[1][3], nil, true))
-
-	task_manager_task_callback(tsk, stage)
 end
 
-sim_board_simulation_board_remove_squad = sim_board.simulation_board.remove_squad
-sim_board.simulation_board.remove_squad = function(self, squad)
-	-- Stop talking with squad before releasing the squad since it causes a CTD
-	-- Needed for autocompletion of hostage tasks
-	autocomplete_tasks_utils.stop_talk_squad(squad)
+if sim_board and sim_board.simulation_board and type(sim_board.simulation_board.remove_squad) == "function" then
+	sim_board_simulation_board_remove_squad = sim_board.simulation_board.remove_squad
+	sim_board.simulation_board.remove_squad = function(self, squad)
+		-- Stop talking with squad on the authority before releasing the squad (prevents CTD on hostage tasks)
+		if is_world_authority() then
+			autocomplete_tasks_utils.stop_talk_squad(squad)
+		end
 
-	sim_board_simulation_board_remove_squad(self, squad)
+		return sim_board_simulation_board_remove_squad(self, squad)
+	end
 end

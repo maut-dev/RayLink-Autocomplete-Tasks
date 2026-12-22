@@ -1,6 +1,9 @@
+-- Autocomplete Tasks (RayLink Co-op Edition) - MCM configuration
+
 defaults = {
 	["at_general/enable"] = true,
 	["at_general/pda_check"] = true,
+	["at_general/pda_check_any_player"] = true,
 	["at_general/compensate_item_rewards"] = true,
 	["at_general/compensation_coefficient"] = 0.4,
 
@@ -28,11 +31,14 @@ defaults = {
 }
 
 function get_config(module, key)
+	local full_key = module .. "/" .. key
 	if ui_mcm then
-		return ui_mcm.get("autocomplete_tasks/" .. module .. "/" .. key)
-	else
-		return defaults[module .. "/" .. key]
+		local v = ui_mcm.get("autocomplete_tasks/" .. full_key)
+		if v ~= nil then
+			return v
+		end
 	end
+	return defaults[full_key]
 end
 
 function on_mcm_load()
@@ -43,6 +49,7 @@ function on_mcm_load()
 					{ id = "title", type = "slide", link = "ui_options_slider_mask", text = "ui_mcm_menu_at_general", size = { 512, 50 }, spacing = 20 },
 					{ id = "enable", type = "check", val = 1, def = defaults["at_general/enable"] },
 					{ id = "pda_check", type = "check", val = 1, def = defaults["at_general/pda_check"] },
+					{ id = "pda_check_any_player", type = "check", val = 1, def = defaults["at_general/pda_check_any_player"] },
 					{ id = "compensate_item_rewards", type = "check", val = 1, def = defaults["at_general/compensate_item_rewards"] },
 					{ id = "compensation_coefficient", type = "track", val = 2, min = 0.1, max = 2.0, step = 0.1, def = defaults["at_general/compensation_coefficient"] }
 				}
